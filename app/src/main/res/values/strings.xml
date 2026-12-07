@@ -5,4 +5,5 @@
     <string name="notification_channel_description">Controls for currently playing sleep sounds</string>
     <string name="notification_title">Driftly is playing</string>
     <string name="notification_stop">Stop</string>
+    <string name="notification_timer_remaining">Stops in %1$s</string>
 </resources>
