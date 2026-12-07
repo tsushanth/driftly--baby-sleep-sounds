@@ -1,5 +1,6 @@
 package com.factory.driftlybabysleepsounds.audio
 
+import android.os.SystemClock
 import com.factory.driftlybabysleepsounds.data.model.SleepTimerOption
 import com.factory.driftlybabysleepsounds.data.model.Sound
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,14 @@ object AudioEngine {
     val activeTimerOption: StateFlow<SleepTimerOption?> = _activeTimerOption.asStateFlow()
 
     private var timerJob: Job? = null
+
+    private const val TICK_MILLIS = 1000L
+
+    /** Monotonic clock used for the sleep timer deadline; replaceable in tests. */
+    internal var clock: () -> Long = { SystemClock.elapsedRealtime() }
+
+    /** Scope the sleep timer runs in; replaceable in tests. */
+    internal var timerScope: CoroutineScope = engineScope
 
     /** Invoked whenever the active-sound set transitions to empty, so the host service can stop. */
     var onAllStopped: (() -> Unit)? = null
@@ -95,11 +104,13 @@ object AudioEngine {
         val totalMillis = option.minutes * 60_000L
         _activeTimerOption.value = option
         _remainingTimerMillis.value = totalMillis
-        timerJob = engineScope.launch {
+        val deadline = clock() + totalMillis
+        timerJob = timerScope.launch {
+            // Measure against a fixed deadline so late or throttled ticks never stretch the timer.
             var remaining = totalMillis
             while (remaining > 0) {
-                delay(1000)
-                remaining -= 1000
+                delay(remaining.coerceAtMost(TICK_MILLIS))
+                remaining = deadline - clock()
                 _remainingTimerMillis.value = remaining.coerceAtLeast(0)
             }
             _remainingTimerMillis.value = null
