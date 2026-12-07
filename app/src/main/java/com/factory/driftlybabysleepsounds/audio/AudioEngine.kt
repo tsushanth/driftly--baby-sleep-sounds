@@ -13,6 +13,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** How long before the sleep timer ends that playback starts fading out. */
+const val FADE_WINDOW_MS = 60_000L
+
+/**
+ * Volume multiplier for the sleep-timer fade-out: 1 until the last [windowMs] of the timer,
+ * then falling linearly to 0 as [remainingMs] reaches 0.
+ */
+fun sleepTimerFadeFactor(remainingMs: Long, windowMs: Long = FADE_WINDOW_MS): Float {
+    if (windowMs <= 0L || remainingMs >= windowMs) return 1f
+    return (remainingMs.toFloat() / windowMs).coerceIn(0f, 1f)
+}
+
 /**
  * Application-wide singleton owning every currently playing [SoundPlayer]. Kept independent of
  * any Android [android.content.Context] or [android.app.Service] lifecycle so the UI and the
@@ -34,6 +46,10 @@ object AudioEngine {
 
     private var timerJob: Job? = null
 
+    /** Current sleep-timer fade multiplier; user volumes in [_activeVolumes] stay unscaled. */
+    @Volatile
+    private var fadeFactor = 1f
+
     /** Invoked whenever the active-sound set transitions to empty, so the host service can stop. */
     var onAllStopped: (() -> Unit)? = null
 
@@ -49,12 +65,12 @@ object AudioEngine {
 
     fun startSound(sound: Sound, volume: Float) {
         val player = players.getOrPut(sound.id) { SoundPlayer(GeneratorFactory.create(sound.generatorType)) }
-        player.start(volume)
+        player.start(volume * fadeFactor)
         _activeVolumes.update { it + (sound.id to volume) }
     }
 
     fun setVolume(soundId: String, volume: Float) {
-        players[soundId]?.setVolume(volume)
+        players[soundId]?.setVolume(volume * fadeFactor)
         if (_activeVolumes.value.containsKey(soundId)) {
             _activeVolumes.update { it + (soundId to volume) }
         }
@@ -101,6 +117,7 @@ object AudioEngine {
                 delay(1000)
                 remaining -= 1000
                 _remainingTimerMillis.value = remaining.coerceAtLeast(0)
+                applyFadeFactor(sleepTimerFadeFactor(remaining))
             }
             _remainingTimerMillis.value = null
             _activeTimerOption.value = null
@@ -113,5 +130,12 @@ object AudioEngine {
         timerJob = null
         _remainingTimerMillis.value = null
         _activeTimerOption.value = null
+        applyFadeFactor(1f)
+    }
+
+    private fun applyFadeFactor(factor: Float) {
+        if (factor == fadeFactor) return
+        fadeFactor = factor
+        _activeVolumes.value.forEach { (id, volume) -> players[id]?.setVolume(volume * factor) }
     }
 }
