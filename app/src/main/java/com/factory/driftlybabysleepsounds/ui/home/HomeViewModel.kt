@@ -27,8 +27,18 @@ data class HomeUiState(
     val favoriteIds: Set<String> = emptySet(),
     val activeVolumes: Map<String, Float> = emptyMap(),
     val remainingTimerMillis: Long? = null,
-    val isPremium: Boolean = false
+    val isPremium: Boolean = false,
+    val showFavoritesOnly: Boolean = false
 )
+
+internal fun filterSounds(
+    sounds: List<Sound>,
+    category: SoundCategory?,
+    favoritesOnly: Boolean,
+    favoriteIds: Set<String>
+): List<Sound> = sounds.filter {
+    if (favoritesOnly) it.id in favoriteIds else category == null || it.category == category
+}
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as DriftlyApplication
@@ -36,18 +46,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val premiumManager: PremiumManager = app.premiumManager
 
     private val _selectedCategory = MutableStateFlow<SoundCategory?>(null)
+    private val _showFavoritesOnly = MutableStateFlow(false)
 
     val uiState: StateFlow<HomeUiState> = combine(
-        _selectedCategory,
+        combine(_selectedCategory, _showFavoritesOnly, ::Pair),
         repository.observeFavoriteIds(),
         AudioEngine.activeVolumes,
         AudioEngine.remainingTimerMillis,
         premiumManager.isPremium
-    ) { category, favorites, active, remaining, isPremium ->
-        val sounds = repository.allSounds.filter { category == null || it.category == category }
+    ) { (category, favoritesOnly), favorites, active, remaining, isPremium ->
         HomeUiState(
-            sounds = sounds,
+            sounds = filterSounds(repository.allSounds, category, favoritesOnly, favorites),
             selectedCategory = category,
+            showFavoritesOnly = favoritesOnly,
             favoriteIds = favorites,
             activeVolumes = active,
             remainingTimerMillis = remaining,
@@ -56,7 +67,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState(sounds = repository.allSounds))
 
     fun selectCategory(category: SoundCategory?) {
+        _showFavoritesOnly.value = false
         _selectedCategory.value = category
+    }
+
+    fun showFavorites() {
+        _selectedCategory.value = null
+        _showFavoritesOnly.value = true
     }
 
     fun toggleSound(sound: Sound) {

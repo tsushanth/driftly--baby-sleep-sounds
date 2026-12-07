@@ -83,9 +83,18 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         ) {
             item {
                 FilterChip(
-                    selected = uiState.selectedCategory == null,
+                    selected = uiState.selectedCategory == null && !uiState.showFavoritesOnly,
                     onClick = { viewModel.selectCategory(null) },
                     label = { Text("All") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = uiState.showFavoritesOnly,
+                    onClick = {
+                        if (uiState.showFavoritesOnly) viewModel.selectCategory(null) else viewModel.showFavorites()
+                    },
+                    label = { Text("Favorites") }
                 )
             }
             items(SoundCategory.entries) { category ->
@@ -102,7 +111,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         if (uiState.sounds.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "No sounds in this category yet.",
+                    if (uiState.showFavoritesOnly) {
+                        "No favorites yet. Star a sound to see it here."
+                    } else {
+                        "No sounds in this category yet."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
