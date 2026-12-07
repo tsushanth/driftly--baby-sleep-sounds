@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.factory.driftlybabysleepsounds.data.local.MixEntity
 import com.factory.driftlybabysleepsounds.data.local.parseSounds
 import com.factory.driftlybabysleepsounds.data.model.SleepTimerOption
+import com.factory.driftlybabysleepsounds.ui.formatTimerRemaining
 import com.factory.driftlybabysleepsounds.premium.PaywallController
 import com.factory.driftlybabysleepsounds.premium.PaywallTrigger
 import kotlinx.coroutines.launch
@@ -196,9 +197,8 @@ fun PlayerScreen(viewModel: PlayerViewModel = viewModel()) {
             item {
                 val remaining = uiState.remainingTimerMillis
                 if (remaining != null) {
-                    val totalSeconds = remaining / 1000
                     Text(
-                        "%02d:%02d remaining".format(totalSeconds / 60, totalSeconds % 60),
+                        "${formatTimerRemaining(remaining)} remaining",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp)

@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.factory.driftlybabysleepsounds.data.model.SleepTimerOption
 import com.factory.driftlybabysleepsounds.data.model.Sound
 import com.factory.driftlybabysleepsounds.data.model.SoundCategory
+import com.factory.driftlybabysleepsounds.ui.formatTimerRemaining
 
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
@@ -137,9 +138,6 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
 
 @Composable
 private fun SleepTimerBanner(remainingMillis: Long, onCancel: () -> Unit) {
-    val totalSeconds = remainingMillis / 1000
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
@@ -154,7 +152,7 @@ private fun SleepTimerBanner(remainingMillis: Long, onCancel: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                "Sleep timer: %02d:%02d remaining".format(minutes, seconds),
+                "Sleep timer: ${formatTimerRemaining(remainingMillis)} remaining",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSecondaryContainer
             )
