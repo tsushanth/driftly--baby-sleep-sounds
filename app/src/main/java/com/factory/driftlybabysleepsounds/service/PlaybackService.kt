@@ -13,6 +13,9 @@ import com.factory.driftlybabysleepsounds.MainActivity
 import com.factory.driftlybabysleepsounds.R
 import com.factory.driftlybabysleepsounds.audio.AudioEngine
 import com.factory.driftlybabysleepsounds.data.model.SoundCatalog
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -40,13 +43,17 @@ class PlaybackService : LifecycleService() {
 
     private fun observeActiveSounds() {
         lifecycleScope.launch {
-            AudioEngine.activeVolumes.collect { volumes ->
-                if (volumes.isNotEmpty()) {
-                    val notification = buildNotification(activeSoundNames())
-                    ContextCompat.getSystemService(this@PlaybackService, android.app.NotificationManager::class.java)
-                        ?.notify(NOTIFICATION_ID, notification)
+            val timerMinutes = AudioEngine.remainingTimerMillis
+                .map { millis -> millis?.let(::remainingMinutes) }
+                .distinctUntilChanged()
+            combine(AudioEngine.activeVolumes, timerMinutes) { volumes, minutes -> volumes to minutes }
+                .collect { (volumes, minutes) ->
+                    if (volumes.isNotEmpty()) {
+                        val notification = buildNotification(activeSoundNames(), minutes)
+                        ContextCompat.getSystemService(this@PlaybackService, android.app.NotificationManager::class.java)
+                            ?.notify(NOTIFICATION_ID, notification)
+                    }
                 }
-            }
         }
     }
 
@@ -55,7 +62,10 @@ class PlaybackService : LifecycleService() {
             .mapNotNull { SoundCatalog.byId(it)?.name }
             .joinToString(", ")
 
-    private fun buildNotification(soundNames: String): Notification {
+    private fun buildNotification(
+        soundNames: String,
+        timerMinutes: Long? = AudioEngine.remainingTimerMillis.value?.let(::remainingMinutes)
+    ): Notification {
         val contentIntent = PendingIntent.getActivity(
             this,
             0,
@@ -76,6 +86,11 @@ class PlaybackService : LifecycleService() {
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .addAction(0, getString(R.string.notification_stop), stopIntent)
+            .apply {
+                if (timerMinutes != null) {
+                    setSubText(getString(R.string.notification_timer_remaining, formatTimerMinutes(timerMinutes)))
+                }
+            }
             .build()
     }
 

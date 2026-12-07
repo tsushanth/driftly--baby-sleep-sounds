@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.factory.driftlybabysleepsounds.data.model.SleepTimerOption
 import com.factory.driftlybabysleepsounds.data.model.Sound
 import com.factory.driftlybabysleepsounds.data.model.SoundCategory
+import com.factory.driftlybabysleepsounds.ui.formatTimerRemaining
 
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
@@ -82,9 +83,18 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         ) {
             item {
                 FilterChip(
-                    selected = uiState.selectedCategory == null,
+                    selected = uiState.selectedCategory == null && !uiState.showFavoritesOnly,
                     onClick = { viewModel.selectCategory(null) },
                     label = { Text("All") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = uiState.showFavoritesOnly,
+                    onClick = {
+                        if (uiState.showFavoritesOnly) viewModel.selectCategory(null) else viewModel.showFavorites()
+                    },
+                    label = { Text("Favorites") }
                 )
             }
             items(SoundCategory.entries) { category ->
@@ -101,7 +111,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         if (uiState.sounds.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "No sounds in this category yet.",
+                    if (uiState.showFavoritesOnly) {
+                        "No favorites yet. Star a sound to see it here."
+                    } else {
+                        "No sounds in this category yet."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -137,9 +151,6 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
 
 @Composable
 private fun SleepTimerBanner(remainingMillis: Long, onCancel: () -> Unit) {
-    val totalSeconds = remainingMillis / 1000
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
@@ -154,7 +165,7 @@ private fun SleepTimerBanner(remainingMillis: Long, onCancel: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                "Sleep timer: %02d:%02d remaining".format(minutes, seconds),
+                "Sleep timer: ${formatTimerRemaining(remainingMillis)} remaining",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSecondaryContainer
             )
