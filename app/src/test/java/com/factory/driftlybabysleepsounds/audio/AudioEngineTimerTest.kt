@@ -93,4 +93,66 @@ class AudioEngineTimerTest {
         assertFalse(stopped)
         assertNull(AudioEngine.remainingTimerMillis.value)
     }
+
+    @Test
+    fun fadeStartsInLastMinuteOfDeadlineBasedTimer() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        advance(15 * 60_000L - 61_000L)
+        assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+
+        advance(1000) // 60 s remaining: fade window opens
+        assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+
+        advance(30_000) // 30 s remaining
+        assertEquals(30_000L, AudioEngine.remainingTimerMillis.value)
+        assertEquals(0.5f, AudioEngine.fadeFactor, 0.0001f)
+        assertFalse(stopped)
+    }
+
+    @Test
+    fun lateTickFadeFollowsDeadlineNotTickCount() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+
+        // Throttled process: one tick lands with 15 s left, so the fade must read 0.25 right away.
+        now += 15 * 60_000L - 15_000L
+        advance(1000)
+        assertEquals(14_000L, AudioEngine.remainingTimerMillis.value)
+        assertEquals(14_000f / 60_000f, AudioEngine.fadeFactor, 0.0001f)
+    }
+
+    @Test
+    fun fadeResetsWhenTimerCancelledMidFade() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        advance(15 * 60_000L - 30_000L)
+        assertEquals(0.5f, AudioEngine.fadeFactor, 0.0001f)
+
+        AudioEngine.cancelTimer()
+        assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+        advance(60_000L)
+        assertFalse(stopped)
+        assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+    }
+
+    @Test
+    fun timerEndStopsPlaybackAndRestoresFadeFactor() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        advance(15 * 60_000L)
+
+        assertTrue(stopped)
+        assertNull(AudioEngine.remainingTimerMillis.value)
+        assertNull(AudioEngine.activeTimerOption.value)
+        // Next session must start at full volume, not at the faded-out 0.
+        assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+    }
+
+    @Test
+    fun restartingTimerMidFadeRestoresFullVolume() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        advance(15 * 60_000L - 20_000L)
+        assertTrue(AudioEngine.fadeFactor < 1f)
+
+        AudioEngine.startTimer(SleepTimerOption.THIRTY)
+        assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+        assertEquals(30 * 60_000L, AudioEngine.remainingTimerMillis.value)
+    }
 }
