@@ -12,11 +12,17 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.factory.driftlybabysleepsounds.audio.AudioEngine
 import com.factory.driftlybabysleepsounds.data.local.AppThemeMode
 import com.factory.driftlybabysleepsounds.ui.DriftlyApp
 import com.factory.driftlybabysleepsounds.ui.settings.SettingsViewModel
 import com.factory.driftlybabysleepsounds.ui.theme.DriftlyTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -28,7 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        requestNotificationPermissionIfNeeded()
+        requestNotificationPermissionOnFirstPlayback()
 
         setContent {
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
@@ -43,14 +49,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    /**
+     * Waits until a sound is playing (from any screen), then asks for POST_NOTIFICATIONS once so
+     * the request comes with context: the playback notification with Stop and the timer.
+     */
+    private fun requestNotificationPermissionOnFirstPlayback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val preferences = (application as DriftlyApplication).themePreferences
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val alreadyAsked = preferences.notificationPermissionAsked.first()
+                if (alreadyAsked) return@repeatOnLifecycle
+                AudioEngine.activeVolumes.first { it.isNotEmpty() }
+                val granted = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (shouldRequestNotificationPermission(Build.VERSION.SDK_INT, granted, alreadyAsked)) {
+                    preferences.markNotificationPermissionAsked()
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
         }
     }
