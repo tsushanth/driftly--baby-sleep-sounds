@@ -31,6 +31,7 @@ class AudioEngineTimerTest {
     @After
     fun tearDown() {
         AudioEngine.cancelTimer()
+        AudioEngine.setFocusFactor(1f)
         AudioEngine.onAllStopped = null
     }
 
@@ -143,6 +144,19 @@ class AudioEngineTimerTest {
         assertNull(AudioEngine.activeTimerOption.value)
         // Next session must start at full volume, not at the faded-out 0.
         assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+    }
+
+    @Test
+    fun timerKeepsCountingWhileMutedForFocusLoss() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        AudioEngine.setFocusFactor(0f)
+        advance(5 * 60_000L)
+        assertEquals(10 * 60_000L, AudioEngine.remainingTimerMillis.value)
+        assertEquals(0f, AudioEngine.focusFactor, 0.0001f)
+
+        AudioEngine.setFocusFactor(1f)
+        assertEquals(1f, AudioEngine.focusFactor, 0.0001f)
+        assertFalse(stopped)
     }
 
     @Test

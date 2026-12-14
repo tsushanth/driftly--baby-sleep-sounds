@@ -4,6 +4,10 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
@@ -12,6 +16,7 @@ import com.factory.driftlybabysleepsounds.DriftlyApplication
 import com.factory.driftlybabysleepsounds.MainActivity
 import com.factory.driftlybabysleepsounds.R
 import com.factory.driftlybabysleepsounds.audio.AudioEngine
+import com.factory.driftlybabysleepsounds.audio.FOCUS_DUCK_FACTOR
 import com.factory.driftlybabysleepsounds.data.model.SoundCatalog
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -37,8 +42,59 @@ class PlaybackService : LifecycleService() {
             AudioEngine.stopAll()
         } else {
             startForeground(NOTIFICATION_ID, buildNotification(activeSoundNames()))
+            requestAudioFocus()
         }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        abandonAudioFocus()
+        super.onDestroy()
+    }
+
+    private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private var focusRequest: AudioFocusRequest? = null
+    private var hasFocus = false
+
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> AudioEngine.setFocusFactor(1f)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> AudioEngine.setFocusFactor(0f)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> AudioEngine.setFocusFactor(FOCUS_DUCK_FACTOR)
+            AudioManager.AUDIOFOCUS_LOSS -> AudioEngine.stopAll()
+        }
+    }
+
+    private fun requestAudioFocus() {
+        if (hasFocus) return
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attributes)
+                .setOnAudioFocusChangeListener(focusListener)
+                .build()
+            focusRequest = request
+            audioManager.requestAudioFocus(request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        }
+        hasFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun abandonAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let(audioManager::abandonAudioFocusRequest)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(focusListener)
+        }
+        focusRequest = null
+        hasFocus = false
+        AudioEngine.setFocusFactor(1f)
     }
 
     private fun observeActiveSounds() {
@@ -95,6 +151,7 @@ class PlaybackService : LifecycleService() {
     }
 
     private fun stopPlaybackForeground() {
+        abandonAudioFocus()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
