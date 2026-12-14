@@ -47,6 +47,10 @@ object AudioEngine {
 
     private var timerJob: Job? = null
 
+    /** Monotonic [clock] time at which the running sleep timer ends; read by the timer loop. */
+    @Volatile
+    private var timerDeadline = 0L
+
     /** Current sleep-timer fade multiplier; user volumes in [_activeVolumes] stay unscaled. */
     @Volatile
     internal var fadeFactor = 1f
@@ -121,13 +125,14 @@ object AudioEngine {
         val totalMillis = option.minutes * 60_000L
         _activeTimerOption.value = option
         _remainingTimerMillis.value = totalMillis
-        val deadline = clock() + totalMillis
+        timerDeadline = clock() + totalMillis
         timerJob = timerScope.launch {
             // Measure against a fixed deadline so late or throttled ticks never stretch the timer.
+            // The deadline is re-read every tick so extendTimer can move it later.
             var remaining = totalMillis
             while (remaining > 0) {
                 delay(remaining.coerceAtMost(TICK_MILLIS))
-                remaining = deadline - clock()
+                remaining = timerDeadline - clock()
                 _remainingTimerMillis.value = remaining.coerceAtLeast(0)
                 applyFadeFactor(sleepTimerFadeFactor(remaining))
             }
@@ -135,6 +140,22 @@ object AudioEngine {
             _activeTimerOption.value = null
             stopAll()
         }
+    }
+
+    /**
+     * Moves the running timer's deadline [extraMs] later without restarting it. If
+     * [maxRemainingMs] is given, the time left is never pushed above it (an already longer
+     * timer is left unchanged). Does nothing when no timer is running.
+     */
+    fun extendTimer(extraMs: Long, maxRemainingMs: Long? = null) {
+        if (timerJob?.isActive != true || extraMs <= 0L) return
+        val now = clock()
+        val remaining = timerDeadline - now
+        val target = (remaining + extraMs).let { if (maxRemainingMs != null) it.coerceAtMost(maxRemainingMs) else it }
+        if (target <= remaining) return
+        timerDeadline = now + target
+        _remainingTimerMillis.value = target
+        applyFadeFactor(sleepTimerFadeFactor(target))
     }
 
     fun cancelTimer() {

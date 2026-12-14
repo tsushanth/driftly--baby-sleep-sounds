@@ -15,6 +15,7 @@ import com.factory.driftlybabysleepsounds.audio.AudioEngine
 import com.factory.driftlybabysleepsounds.data.model.SoundCatalog
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -35,6 +36,11 @@ class PlaybackService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_STOP) {
             AudioEngine.stopAll()
+        } else if (intent?.action == ACTION_EXTEND) {
+            lifecycleScope.launch {
+                val isPremium = (application as DriftlyApplication).premiumManager.isPremium.first()
+                AudioEngine.extendTimer(EXTEND_MILLIS, maxRemainingMs = if (isPremium) null else FREE_TIMER_CAP_MILLIS)
+            }
         } else {
             startForeground(NOTIFICATION_ID, buildNotification(activeSoundNames()))
         }
@@ -89,6 +95,13 @@ class PlaybackService : LifecycleService() {
             .apply {
                 if (timerMinutes != null) {
                     setSubText(getString(R.string.notification_timer_remaining, formatTimerMinutes(timerMinutes)))
+                    val extendIntent = PendingIntent.getService(
+                        this@PlaybackService,
+                        1,
+                        Intent(this@PlaybackService, PlaybackService::class.java).setAction(ACTION_EXTEND),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                    addAction(0, getString(R.string.notification_add_15_min), extendIntent)
                 }
             }
             .build()
@@ -102,6 +115,11 @@ class PlaybackService : LifecycleService() {
     companion object {
         private const val NOTIFICATION_ID = 42
         private const val ACTION_STOP = "com.factory.driftlybabysleepsounds.action.STOP"
+        private const val ACTION_EXTEND = "com.factory.driftlybabysleepsounds.action.EXTEND"
+        private const val EXTEND_MILLIS = 15 * 60_000L
+
+        /** Free users pick at most 30 min (FREE_SLEEP_TIMER_OPTIONS), so extensions stop there too. */
+        private const val FREE_TIMER_CAP_MILLIS = 30 * 60_000L
 
         fun start(context: Context) {
             val intent = Intent(context, PlaybackService::class.java)

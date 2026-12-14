@@ -146,6 +146,68 @@ class AudioEngineTimerTest {
     }
 
     @Test
+    fun extendTimerMovesDeadlineWithoutRestarting() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        advance(10 * 60_000L)
+
+        AudioEngine.extendTimer(15 * 60_000L)
+        assertEquals(20 * 60_000L, AudioEngine.remainingTimerMillis.value)
+        assertEquals(SleepTimerOption.FIFTEEN, AudioEngine.activeTimerOption.value)
+
+        advance(1000)
+        assertEquals(20 * 60_000L - 1000, AudioEngine.remainingTimerMillis.value)
+
+        advance(20 * 60_000L - 2000)
+        assertFalse(stopped)
+        advance(1000)
+        assertTrue(stopped)
+        assertNull(AudioEngine.remainingTimerMillis.value)
+    }
+
+    @Test
+    fun extendTimerMidFadeRestoresFullVolume() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        advance(15 * 60_000L - 30_000L)
+        assertEquals(0.5f, AudioEngine.fadeFactor, 0.0001f)
+
+        AudioEngine.extendTimer(15 * 60_000L)
+        assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+        advance(1000)
+        assertEquals(1f, AudioEngine.fadeFactor, 0.0001f)
+        assertEquals(15 * 60_000L + 29_000L, AudioEngine.remainingTimerMillis.value)
+    }
+
+    @Test
+    fun extendTimerRespectsMaxRemaining() {
+        val cap = 30 * 60_000L
+        AudioEngine.startTimer(SleepTimerOption.THIRTY)
+        advance(5 * 60_000L)
+
+        AudioEngine.extendTimer(15 * 60_000L, maxRemainingMs = cap)
+        assertEquals(cap, AudioEngine.remainingTimerMillis.value)
+
+        // Already at the cap: nothing changes.
+        advance(1000)
+        AudioEngine.extendTimer(15 * 60_000L, maxRemainingMs = cap)
+        assertEquals(cap, AudioEngine.remainingTimerMillis.value)
+        advance(1000)
+        assertEquals(cap - 1000, AudioEngine.remainingTimerMillis.value)
+
+        // A premium-length timer above the cap is never shortened.
+        AudioEngine.startTimer(SleepTimerOption.SIXTY)
+        AudioEngine.extendTimer(15 * 60_000L, maxRemainingMs = cap)
+        assertEquals(60 * 60_000L, AudioEngine.remainingTimerMillis.value)
+    }
+
+    @Test
+    fun extendTimerDoesNothingWithoutRunningTimer() {
+        AudioEngine.extendTimer(15 * 60_000L)
+        assertNull(AudioEngine.remainingTimerMillis.value)
+        advance(16 * 60_000L)
+        assertFalse(stopped)
+    }
+
+    @Test
     fun restartingTimerMidFadeRestoresFullVolume() {
         AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
         advance(15 * 60_000L - 20_000L)
