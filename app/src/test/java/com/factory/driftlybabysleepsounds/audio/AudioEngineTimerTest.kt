@@ -31,6 +31,7 @@ class AudioEngineTimerTest {
     @After
     fun tearDown() {
         AudioEngine.cancelTimer()
+        AudioEngine.setFocusFactor(1f)
         AudioEngine.onAllStopped = null
     }
 
@@ -204,6 +205,19 @@ class AudioEngineTimerTest {
         AudioEngine.extendTimer(15 * 60_000L)
         assertNull(AudioEngine.remainingTimerMillis.value)
         advance(16 * 60_000L)
+        assertFalse(stopped)
+    }
+
+    @Test
+    fun timerKeepsCountingWhileMutedForFocusLoss() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        AudioEngine.setFocusFactor(0f)
+        advance(5 * 60_000L)
+        assertEquals(10 * 60_000L, AudioEngine.remainingTimerMillis.value)
+        assertEquals(0f, AudioEngine.focusFactor, 0.0001f)
+
+        AudioEngine.setFocusFactor(1f)
+        assertEquals(1f, AudioEngine.focusFactor, 0.0001f)
         assertFalse(stopped)
     }
 

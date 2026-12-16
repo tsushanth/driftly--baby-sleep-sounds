@@ -26,6 +26,13 @@ fun sleepTimerFadeFactor(remainingMs: Long, windowMs: Long = FADE_WINDOW_MS): Fl
     return (remainingMs.toFloat() / windowMs).coerceIn(0f, 1f)
 }
 
+/** Volume multiplier while another app holds transient focus and lets us keep playing quietly. */
+const val FOCUS_DUCK_FACTOR = 0.3f
+
+/** Volume actually sent to a player: the user's chosen volume scaled by the fade and focus factors. */
+fun playerVolume(userVolume: Float, fadeFactor: Float, focusFactor: Float): Float =
+    (userVolume * fadeFactor * focusFactor).coerceIn(0f, 1f)
+
 /**
  * Application-wide singleton owning every currently playing [SoundPlayer]. Kept independent of
  * any Android [android.content.Context] or [android.app.Service] lifecycle so the UI and the
@@ -56,6 +63,11 @@ object AudioEngine {
     internal var fadeFactor = 1f
         private set
 
+    /** Audio-focus multiplier: 0 while muted for a call, [FOCUS_DUCK_FACTOR] while ducked, else 1. */
+    @Volatile
+    internal var focusFactor = 1f
+        private set
+
     private const val TICK_MILLIS = 1000L
 
     /** Monotonic clock used for the sleep timer deadline; replaceable in tests. */
@@ -79,12 +91,12 @@ object AudioEngine {
 
     fun startSound(sound: Sound, volume: Float) {
         val player = players.getOrPut(sound.id) { SoundPlayer(GeneratorFactory.create(sound.generatorType)) }
-        player.start(volume * fadeFactor)
+        player.start(playerVolume(volume, fadeFactor, focusFactor))
         _activeVolumes.update { it + (sound.id to volume) }
     }
 
     fun setVolume(soundId: String, volume: Float) {
-        players[soundId]?.setVolume(volume * fadeFactor)
+        players[soundId]?.setVolume(playerVolume(volume, fadeFactor, focusFactor))
         if (_activeVolumes.value.containsKey(soundId)) {
             _activeVolumes.update { it + (soundId to volume) }
         }
@@ -166,9 +178,25 @@ object AudioEngine {
         applyFadeFactor(1f)
     }
 
+    /**
+     * Scales every player for audio focus (0 = muted, [FOCUS_DUCK_FACTOR] = ducked, 1 = normal).
+     * User volumes and the sleep timer are left untouched, so sounds resume at their old levels.
+     */
+    fun setFocusFactor(factor: Float) {
+        if (factor == focusFactor) return
+        focusFactor = factor
+        applyPlayerVolumes()
+    }
+
     private fun applyFadeFactor(factor: Float) {
         if (factor == fadeFactor) return
         fadeFactor = factor
-        _activeVolumes.value.forEach { (id, volume) -> players[id]?.setVolume(volume * factor) }
+        applyPlayerVolumes()
+    }
+
+    private fun applyPlayerVolumes() {
+        _activeVolumes.value.forEach { (id, volume) ->
+            players[id]?.setVolume(playerVolume(volume, fadeFactor, focusFactor))
+        }
     }
 }
