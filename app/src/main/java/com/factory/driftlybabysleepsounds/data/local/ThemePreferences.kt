@@ -1,6 +1,7 @@
 package com.factory.driftlybabysleepsounds.data.local
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -21,5 +22,15 @@ class ThemePreferences(private val context: Context) {
 
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { it[themeModeKey] = mode.name }
+    }
+
+    private val notificationPermissionAskedKey = booleanPreferencesKey("notification_permission_asked")
+
+    val notificationPermissionAsked: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[notificationPermissionAskedKey] ?: false
+    }
+
+    suspend fun markNotificationPermissionAsked() {
+        context.dataStore.edit { it[notificationPermissionAskedKey] = true }
     }
 }
