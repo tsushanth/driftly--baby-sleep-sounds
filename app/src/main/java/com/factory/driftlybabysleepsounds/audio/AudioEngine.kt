@@ -132,10 +132,21 @@ object AudioEngine {
     }
 
     fun startTimer(option: SleepTimerOption) {
-        cancelTimer()
-        if (option == SleepTimerOption.OFF || option.minutes <= 0) return
-        val totalMillis = option.minutes * 60_000L
+        if (option == SleepTimerOption.OFF || option.minutes <= 0) {
+            cancelTimer()
+            return
+        }
+        startTimerMillis(option.minutes * 60_000L)
         _activeTimerOption.value = option
+    }
+
+    /**
+     * Starts a sleep timer of [totalMillis], replacing any running one. Used directly for custom
+     * lengths, which leave [activeTimerOption] null; a non-positive length just cancels.
+     */
+    fun startTimerMillis(totalMillis: Long) {
+        cancelTimer()
+        if (totalMillis <= 0L) return
         _remainingTimerMillis.value = totalMillis
         timerDeadline = clock() + totalMillis
         timerJob = timerScope.launch {

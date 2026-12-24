@@ -35,6 +35,14 @@ data class PlayerUiState(
 
 val FREE_SLEEP_TIMER_OPTIONS = setOf(SleepTimerOption.OFF, SleepTimerOption.FIFTEEN, SleepTimerOption.THIRTY)
 
+const val CUSTOM_TIMER_STEP_MINUTES = 5
+const val CUSTOM_TIMER_MAX_MINUTES = 12 * 60
+
+/** Rounds a custom timer length down to 5-minute steps, kept between 5 minutes and 12 hours. */
+fun clampCustomTimerMinutes(minutes: Int): Int =
+    (minutes / CUSTOM_TIMER_STEP_MINUTES * CUSTOM_TIMER_STEP_MINUTES)
+        .coerceIn(CUSTOM_TIMER_STEP_MINUTES, CUSTOM_TIMER_MAX_MINUTES)
+
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as DriftlyApplication
     private val repository: SoundRepository = app.repository
@@ -80,6 +88,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         AudioEngine.startTimer(option)
+    }
+
+    /** Starts a custom-length timer; premium only, like the longer presets. */
+    fun setCustomTimer(minutes: Int) {
+        if (!uiState.value.isPremium) {
+            PaywallController.show(PaywallTrigger.SLEEP_TIMER)
+            return
+        }
+        AudioEngine.startTimerMillis(clampCustomTimerMinutes(minutes) * 60_000L)
     }
 
     fun stopAll() {

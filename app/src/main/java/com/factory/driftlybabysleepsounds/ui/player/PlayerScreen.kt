@@ -70,6 +70,17 @@ fun PlayerScreen(viewModel: PlayerViewModel = viewModel()) {
     val coroutineScope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var showSaveDialog by remember { mutableStateOf(false) }
+    var showCustomTimerDialog by remember { mutableStateOf(false) }
+
+    if (showCustomTimerDialog) {
+        CustomTimerDialog(
+            onDismiss = { showCustomTimerDialog = false },
+            onStart = { minutes ->
+                viewModel.setCustomTimer(minutes)
+                showCustomTimerDialog = false
+            }
+        )
+    }
 
     LaunchedEffect(uiState.saveConfirmation) {
         uiState.saveConfirmation?.let { name ->
@@ -204,7 +215,9 @@ fun PlayerScreen(viewModel: PlayerViewModel = viewModel()) {
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
-                val selectedOption = uiState.activeTimerOption ?: SleepTimerOption.OFF
+                // A running timer with no preset option is a custom one.
+                val customActive = remaining != null && uiState.activeTimerOption == null
+                val selectedOption = uiState.activeTimerOption ?: SleepTimerOption.OFF.takeUnless { customActive }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(SleepTimerOption.entries) { option ->
                         val locked = !uiState.isPremium && option !in FREE_SLEEP_TIMER_OPTIONS
@@ -216,6 +229,23 @@ fun PlayerScreen(viewModel: PlayerViewModel = viewModel()) {
                             },
                             label = { Text(option.label) },
                             trailingIcon = if (locked) {
+                                { Icon(Icons.Filled.Lock, contentDescription = "Premium", modifier = Modifier.size(14.dp)) }
+                            } else null
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = customActive,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (uiState.isPremium) {
+                                    showCustomTimerDialog = true
+                                } else {
+                                    PaywallController.show(PaywallTrigger.SLEEP_TIMER)
+                                }
+                            },
+                            label = { Text("Custom") },
+                            trailingIcon = if (!uiState.isPremium) {
                                 { Icon(Icons.Filled.Lock, contentDescription = "Premium", modifier = Modifier.size(14.dp)) }
                             } else null
                         )
@@ -288,6 +318,33 @@ private fun SavedMixRow(mix: MixEntity, onApply: () -> Unit, onDelete: () -> Uni
             }
         }
     }
+}
+
+@Composable
+private fun CustomTimerDialog(onDismiss: () -> Unit, onStart: (Int) -> Unit) {
+    var minutes by remember { mutableStateOf(120) }
+
+    @Composable
+    fun Stepper(label: String, value: Int, step: Int) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { minutes = clampCustomTimerMinutes(minutes - step) }) { Text("−") }
+            Text("$value $label", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = { minutes = clampCustomTimerMinutes(minutes + step) }) { Text("+") }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Custom timer") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stepper("h", minutes / 60, 60)
+                Stepper("min", minutes % 60, CUSTOM_TIMER_STEP_MINUTES)
+            }
+        },
+        confirmButton = { Button(onClick = { onStart(minutes) }) { Text("Start") } },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
