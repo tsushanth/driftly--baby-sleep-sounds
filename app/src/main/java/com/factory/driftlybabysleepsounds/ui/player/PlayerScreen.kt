@@ -56,8 +56,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.factory.driftlybabysleepsounds.data.local.MixEntity
+import com.factory.driftlybabysleepsounds.data.local.MixSoundConfig
 import com.factory.driftlybabysleepsounds.data.local.parseSounds
 import com.factory.driftlybabysleepsounds.data.model.SleepTimerOption
+import com.factory.driftlybabysleepsounds.data.model.SoundCatalog
 import com.factory.driftlybabysleepsounds.ui.formatTimerRemaining
 import com.factory.driftlybabysleepsounds.premium.PaywallController
 import com.factory.driftlybabysleepsounds.premium.PaywallTrigger
@@ -252,9 +254,19 @@ fun PlayerScreen(viewModel: PlayerViewModel = viewModel()) {
     }
 }
 
+/**
+ * Secondary text for a saved mix row: the sound names joined by commas, or
+ * the "N sounds" count when none of the ids are in [SoundCatalog].
+ */
+internal fun mixSoundsSummary(sounds: List<MixSoundConfig>): String {
+    val names = sounds.mapNotNull { SoundCatalog.byId(it.soundId)?.name }
+    if (names.isNotEmpty()) return names.joinToString(", ")
+    return "${sounds.size} sound${if (sounds.size == 1) "" else "s"}"
+}
+
 @Composable
 private fun SavedMixRow(mix: MixEntity, onApply: () -> Unit, onDelete: () -> Unit) {
-    val soundCount = remember(mix.soundsSpec) { mix.parseSounds().size }
+    val summary = remember(mix.soundsSpec) { mixSoundsSummary(mix.parseSounds()) }
     val haptics = LocalHapticFeedback.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -265,9 +277,11 @@ private fun SavedMixRow(mix: MixEntity, onApply: () -> Unit, onDelete: () -> Uni
             Column(modifier = Modifier.weight(1f)) {
                 Text(mix.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "$soundCount sound${if (soundCount == 1) "" else "s"}",
+                    summary,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(
@@ -276,7 +290,7 @@ private fun SavedMixRow(mix: MixEntity, onApply: () -> Unit, onDelete: () -> Uni
                     onApply()
                 }
             ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = "Apply ${mix.name}")
+                Icon(Icons.Filled.PlayArrow, contentDescription = "Apply ${mix.name}: $summary")
             }
             IconButton(
                 onClick = {
