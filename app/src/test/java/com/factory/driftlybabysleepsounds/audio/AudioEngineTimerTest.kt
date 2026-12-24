@@ -222,6 +222,35 @@ class AudioEngineTimerTest {
     }
 
     @Test
+    fun customTimerCountsDownFromItsLengthWithNoPresetOption() {
+        val total = (2 * 60 + 15) * 60_000L
+        AudioEngine.startTimerMillis(total)
+        assertEquals(total, AudioEngine.remainingTimerMillis.value)
+        assertNull(AudioEngine.activeTimerOption.value)
+
+        advance(1000)
+        assertEquals(total - 1000, AudioEngine.remainingTimerMillis.value)
+        advance(total - 2000)
+        assertFalse(stopped)
+        advance(1000)
+        assertTrue(stopped)
+        assertNull(AudioEngine.remainingTimerMillis.value)
+    }
+
+    @Test
+    fun customTimerReplacesPresetAndNonPositiveCancels() {
+        AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
+        AudioEngine.startTimerMillis(20 * 60_000L)
+        assertNull(AudioEngine.activeTimerOption.value)
+        assertEquals(20 * 60_000L, AudioEngine.remainingTimerMillis.value)
+
+        AudioEngine.startTimerMillis(0L)
+        assertNull(AudioEngine.remainingTimerMillis.value)
+        advance(21 * 60_000L)
+        assertFalse(stopped)
+    }
+
+    @Test
     fun restartingTimerMidFadeRestoresFullVolume() {
         AudioEngine.startTimer(SleepTimerOption.FIFTEEN)
         advance(15 * 60_000L - 20_000L)
