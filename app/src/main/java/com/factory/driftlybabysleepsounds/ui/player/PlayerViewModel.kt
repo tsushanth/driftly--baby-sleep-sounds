@@ -50,6 +50,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _saveConfirmation = MutableStateFlow<String?>(null)
 
+    private val _recentlyDeleted = MutableStateFlow<MixEntity?>(null)
+    val recentlyDeleted: StateFlow<MixEntity?> = _recentlyDeleted
+
     val uiState: StateFlow<PlayerUiState> = combine(
         AudioEngine.activeVolumes,
         AudioEngine.remainingTimerMillis,
@@ -131,6 +134,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun deleteMix(mix: MixEntity) {
+        _recentlyDeleted.value = mix
         viewModelScope.launch { repository.deleteMix(mix) }
+    }
+
+    /** Re-saves a mix removed by [deleteMix]; it gets a new id and sort position. */
+    fun restoreMix(mix: MixEntity) {
+        clearRecentlyDeleted(mix)
+        viewModelScope.launch { repository.saveMix(mix.name, mix.parseSounds()) }
+    }
+
+    fun clearRecentlyDeleted(mix: MixEntity) {
+        _recentlyDeleted.compareAndSet(mix, null)
     }
 }
